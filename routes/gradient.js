@@ -509,11 +509,11 @@ const BLOCK_LIGHT = {
   evening:   { light: [12, 28, 46, 80], sat: [52, 86] },
 };
 
-// The model is one way to execute the brief, not the only one. When it fails
-// — and on 2026-08-16 one particular brief failed every attempt on both
-// models — the brief still fully determines a palette, so the day gets its
-// colours anyway. This is deliberately NOT cached, so the next request tries
-// the model again and the day heals itself.
+// The model is one way to execute the brief, not the only one. Outages are
+// not always brief: one brief failed six attempts across both models over
+// several minutes before recovering on its own. The brief fully determines a
+// palette by itself, so the day gets its colours regardless. Deliberately NOT
+// cached — the next request tries the model again and the day heals itself.
 function briefPalette(date, block, brief) {
   const offsets = HARMONY_OFFSETS[HARMONIES.indexOf(brief.harmony)];
   const p = BLOCK_LIGHT[block];
