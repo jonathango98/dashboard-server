@@ -488,6 +488,51 @@ function applyBrief(hexes, anchorHue) {
   );
 }
 
+// Hue offsets from the anchor, one per harmony, in HARMONIES order. The
+// frontend carries the same table for when the backend itself is unreachable.
+const HARMONY_OFFSETS = [
+  [0, 18, 38, 58],    // analogous
+  [0, 16, 164, 196],  // split-complementary
+  [0, 118, 238, 12],  // triadic
+  [0, 10, 20, 186],   // near-monochrome with one accent
+  [0, 14, 172, 188],  // complementary tension
+  [0, 30, 60, 90],    // warm-to-cool drift
+  [0, 24, 48, 200],   // muted field with a hot accent
+];
+
+// Only the last role is bright: two light colours side by side blur into a
+// pastel haze, while one accent over darker washes reads as a light source.
+const BLOCK_LIGHT = {
+  night:     { light: [10, 22, 36, 64], sat: [45, 78] },
+  morning:   { light: [28, 46, 62, 90], sat: [42, 74] },
+  afternoon: { light: [22, 40, 58, 88], sat: [58, 92] },
+  evening:   { light: [12, 28, 46, 80], sat: [52, 86] },
+};
+
+// The model is one way to execute the brief, not the only one. When it fails
+// — and on 2026-08-16 one particular brief failed every attempt on both
+// models — the brief still fully determines a palette, so the day gets its
+// colours anyway. This is deliberately NOT cached, so the next request tries
+// the model again and the day heals itself.
+function briefPalette(date, block, brief) {
+  const offsets = HARMONY_OFFSETS[HARMONIES.indexOf(brief.harmony)];
+  const p = BLOCK_LIGHT[block];
+  // Cheap deterministic jitter, so the same day always mixes the same colours
+  let seed = dayIndex(date) * 2654435761 + block.length;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+
+  return offsets.map((offset, i) =>
+    hslToHex({
+      h: brief.anchorHue + offset + (rand() - 0.5) * 14,
+      s: Math.round(p.sat[0] + rand() * (p.sat[1] - p.sat[0])),
+      l: Math.round(p.light[i] + (rand() - 0.5) * 6),
+    })
+  );
+}
+
 // One Gemini call per (date, block) serves every client. Entries hold the
 // in-flight promise, not just the result, so a burst of new tabs at 6am
 // doesn't fire four identical requests.
@@ -507,7 +552,10 @@ function cacheDaily(key, promise) {
 // GET /api/gradient/daily?date=2026-08-16&block=morning
 // Date and block come from the client so that a browser in Jakarta and one in
 // New York each get their own local day, not the server's.
-// Response: { colors: [...4 hex], name, note, brief: { ... }, date, block }
+// Response: { colors: [...4 hex], name, note, brief: {...}, date, block, source }
+// `source` is 'model' or 'brief' — the latter means the model failed and the
+// palette was derived from the brief directly, so a bad day is visible in the
+// payload rather than silently indistinguishable.
 router.get('/daily', async (req, res) => {
   const date = String(req.query.date || '');
   const block = String(req.query.block || '');
@@ -530,6 +578,15 @@ router.get('/daily', async (req, res) => {
 
   const key = `${date}|${block}`;
   const brief = dailyBrief(date, block);
+  const briefMeta = {
+    brief: {
+      anchorHue: brief.anchorHue,
+      harmony: brief.harmony.split(' — ')[0],
+      inspiration: brief.inspiration,
+    },
+    date,
+    block,
+  };
 
   const pending = dailyCache.get(key) || cacheDaily(key, (async () => {
     const parsed = await callGemini(
@@ -546,21 +603,23 @@ router.get('/daily', async (req, res) => {
       colors,
       name: name || `${hueName(brief.anchorHue)} study`,
       note,
-      brief: {
-        anchorHue: brief.anchorHue,
-        harmony: brief.harmony.split(' — ')[0],
-        inspiration: brief.inspiration,
-      },
-      date,
-      block,
+      ...briefMeta,
+      source: 'model',
     };
   })());
 
   try {
     return res.json(await pending);
   } catch (err) {
-    console.error('Daily gradient failed:', err.message);
-    return res.status(502).json({ error: 'Failed to generate daily gradient' });
+    console.error(`Daily gradient falling back to brief (${key}):`, err.message);
+
+    return res.json({
+      colors: briefPalette(date, block, brief),
+      name: `${hueName(brief.anchorHue)} ${block}`,
+      note: brief.inspiration,
+      ...briefMeta,
+      source: 'brief',
+    });
   }
 });
 
