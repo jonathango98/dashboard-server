@@ -9,6 +9,7 @@ const geocodeRouter = require('./routes/geocode');
 const bibleRouter = require('./routes/bible');
 const exchangeRouter = require('./routes/exchange');
 const gradientRouter = require('./routes/gradient');
+const speedtestRouter = require('./routes/speedtest');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -52,6 +53,15 @@ const gradientLimiter = rateLimit({
   message: { error: 'Too many requests, please try again in a minute.' },
 });
 
+// Speed tests move real megabytes — keep them well under the global budget
+const speedtestLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many speed tests, please try again in a few minutes.' },
+});
+
 app.use(globalLimiter);
 
 app.use('/api/weather', apiLimiter, weatherRouter);
@@ -60,6 +70,7 @@ app.use('/api/geocode', apiLimiter, geocodeRouter);
 app.use('/api/bible', bibleRouter);
 app.use('/api/exchange', apiLimiter, exchangeRouter);
 app.use('/api/gradient', gradientLimiter, gradientRouter);
+app.use('/api/speedtest', speedtestLimiter, speedtestRouter);
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 app.listen(PORT, () => {
