@@ -8,6 +8,7 @@ const driveRouter = require('./routes/drive');
 const geocodeRouter = require('./routes/geocode');
 const bibleRouter = require('./routes/bible');
 const exchangeRouter = require('./routes/exchange');
+const stocksRouter = require('./routes/stocks');
 const gradientRouter = require('./routes/gradient');
 const speedtestRouter = require('./routes/speedtest');
 
@@ -69,6 +70,7 @@ app.use('/api/drive', apiLimiter, driveRouter);
 app.use('/api/geocode', apiLimiter, geocodeRouter);
 app.use('/api/bible', bibleRouter);
 app.use('/api/exchange', apiLimiter, exchangeRouter);
+app.use('/api/stocks', apiLimiter, stocksRouter);
 app.use('/api/gradient', gradientLimiter, gradientRouter);
 app.use('/api/speedtest', speedtestLimiter, speedtestRouter);
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
