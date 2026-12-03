@@ -31,4 +31,29 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/stocks/search?q=apple → [{ symbol, name }] (US listings only)
+router.get('/search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q || q.length > 30) {
+    return res.status(400).json({ error: 'q must be 1-30 characters' });
+  }
+  if (!process.env.FINNHUB_API_KEY) {
+    return res.status(500).json({ error: 'FINNHUB_API_KEY is not set' });
+  }
+
+  try {
+    const { data } = await axios.get('https://finnhub.io/api/v1/search', {
+      params: { q, exchange: 'US', token: process.env.FINNHUB_API_KEY },
+    });
+    const results = (data.result || [])
+      .filter((r) => SYMBOL.test(r.symbol))
+      .slice(0, 6)
+      .map((r) => ({ symbol: r.symbol, name: r.description }));
+    res.json(results);
+  } catch (err) {
+    console.error('Stock search error:', err.message);
+    res.status(502).json({ error: 'Failed to search symbols' });
+  }
+});
+
 module.exports = router;
